@@ -53,11 +53,11 @@ Choose an entry, select **Copy** from its context menu, then press **⌘V** in t
 
 ### A glance at what you copied
 
-The notch preview appears after copying and retracts automatically.
+The notch preview appears after copying and retracts automatically. The real animation is shown here in a MacBook mockup.
 
-<p align="center">
-  <img src="assets/demos/notch-preview.gif" width="384" alt="Klip’s content preview appearing beneath the notch after a copy, then retracting">
-</p>
+![Klip’s notch preview in a MacBook mockup, with a close-up of the copy animation](assets/demos/klip-macbook-demo.gif)
+
+[Watch or download the 1080p MP4](assets/demos/klip-macbook-demo.mp4)
 
 ## Installation
 
