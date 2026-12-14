@@ -23,6 +23,12 @@
   <a href="#contributing">Contributing</a>
 </p>
 
+## See it in action
+
+![Klip’s notch preview in a MacBook mockup, with a close-up of the copy animation](assets/demos/klip-macbook-demo.gif)
+
+[Watch or download the 1080p MP4](assets/demos/klip-macbook-demo.mp4)
+
 <p align="center">
   <img src="assets/screenshots/history.png" width="640" alt="Klip clipboard history showing sample text, a link, an image thumbnail, and a folder">
 </p>
@@ -33,31 +39,13 @@
 - **Keep the original formats.** Copy items back with their available native clipboard representations, including grouped files.
 - **A quiet confirmation.** Get a small animated copy indicator beneath the notch, or show a content preview automatically. Displays without a notch work too.
 - **Preview before pasting.** See image thumbnails, PDF previews, and native macOS file icons. Double-click an entry for a closer look.
-- **Stay on the keyboard.** Open history with a global shortcut, navigate results, and copy an item without reaching for the mouse.
+- **Stay on the keyboard.** Open history with a global shortcut, navigate results, and press Return to paste the selected entry into your previous app.
 - **Keep recent items handy.** Reusing an entry moves it to the top without creating a duplicate.
 - **Pick up where you left off.** History is saved between launches by default, with up to 1,000 entries and configurable retention.
 - **Make it yours.** Adjust sounds, volume, preview duration, appearance, and the global shortcut. Resize and move the history panel; Klip remembers it.
 - **Control what gets captured.** Pause monitoring, exclude apps, hide previews, or turn off saved history.
 
 Built with SwiftUI and AppKit. Requires **macOS 15.4 or later**.
-
-## See it in action
-
-### Copy from history
-
-Choose an entry, select **Copy** from its context menu, then press **⌘V** in the destination app.
-
-<p align="center">
-  <img src="assets/demos/copy-back.gif" width="900" alt="Selecting a sample history entry, choosing Copy, and pasting it into TextEdit with Command-V">
-</p>
-
-### A glance at what you copied
-
-The notch preview appears after copying and retracts automatically. The real animation is shown here in a MacBook mockup.
-
-![Klip’s notch preview in a MacBook mockup, with a close-up of the copy animation](assets/demos/klip-macbook-demo.gif)
-
-[Watch or download the 1080p MP4](assets/demos/klip-macbook-demo.mp4)
 
 ## Installation
 
