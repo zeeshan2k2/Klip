@@ -61,6 +61,12 @@ To update, quit Klip, drag the new app into Applications, and choose **Replace**
 
 The current download is ad-hoc signed and **not notarized by Apple**. If macOS blocks it, follow [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445). Only proceed if you trust the download.
 
+### Preview release
+
+**[Download the 1.0.3 testing build](https://github.com/zeeshan2k2/Klip/releases/download/v1.0.3/Klip-1.0.3-development.dmg)** for the updated Figma and Xcode previews. This build is signed with an Apple Development certificate and **is not notarized**. It is intended for early testing; macOS may require manual approval to open it. Updating from a differently signed build may also require refreshing Klip’s permission.
+
+The main download link continues to use the stable release. [Preview release notes and checksum](https://github.com/zeeshan2k2/Klip/releases/tag/v1.0.3).
+
 ### Build from source
 
 You’ll need **Xcode 27 or later**. Development has been verified with Xcode 27.1.
