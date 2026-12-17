@@ -160,6 +160,7 @@ Run the existing checks from the repository root with Xcode selected as your act
 ./scripts/check-phase3.sh
 ./scripts/check-phase4.sh
 ./scripts/check-expanded.sh
+./scripts/check-presentation.sh
 ./scripts/check-interactions.sh
 ```
 

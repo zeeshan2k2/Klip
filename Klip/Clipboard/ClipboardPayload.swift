@@ -48,10 +48,7 @@ struct ClipboardPayloadItem: Codable, Equatable {
         }
         if let attributed = attributedText { return String(attributed.string.prefix(ClipboardMonitor.maximumTextBytes)) }
         if let data = data(for: .html), let html = String(data: data.prefix(ClipboardMonitor.maximumTextBytes), encoding: .utf8) {
-            // Do not invoke an HTML/WebKit importer or load external resources.
-            return html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-                .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
-                .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+            return ClipboardPayloadSummary.plainText(fromHTML: html)
         }
         if let data = data(for: .URL) { return ClipboardPayloadSummary.decodeText(data, type: NSPasteboard.PasteboardType.URL.rawValue) }
         return nil
@@ -65,6 +62,8 @@ struct ClipboardPayloadItem: Codable, Equatable {
         representations.first { UTType($0.type)?.conforms(to: .image) == true }?.data
     }
     var pdfData: Data? { data(for: .pdf) }
+
+
 }
 
 enum ClipboardPayloadSummary {
@@ -74,34 +73,52 @@ enum ClipboardPayloadSummary {
         return String(decoding: limited, as: UTF8.self)
     }
 
-    static func describe(_ items: [ClipboardPayloadItem]) -> (String, ClipboardSnapshot.Kind) {
-        let files = items.flatMap(\.files)
-        if !files.isEmpty {
-            let names = files.compactMap { URL(string: $0.originalURL)?.lastPathComponent }
-            let first = names.first ?? "File"
-            return (names.count == 1 ? first : "\(first) + \(names.count - 1) other files", .files)
-        }
-        if let data = items.compactMap(\.imageData).first {
-            var description = "Image"
-            if let source = CGImageSourceCreateWithData(data as CFData, nil),
-               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-               let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
-               let height = properties[kCGImagePropertyPixelHeight] as? NSNumber {
-                description += " · \(width.intValue) × \(height.intValue)"
+    /// Plain text for display only. Quoted attributes may themselves contain >.
+    /// Keep the original HTML bytes for paste-back; never load HTML in WebKit.
+    static func plainText(fromHTML html: String) -> String {
+        let cleaned = html
+            .replacingOccurrences(of: "(?s)<!--.*?-->", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "(?is)<(script|style|head)\\b[^>]*>.*?</\\1\\s*>", with: "", options: .regularExpression)
+        var output = ""
+        var inTag = false
+        var quote: Character?
+        for character in cleaned {
+            if inTag {
+                if let current = quote {
+                    if character == current { quote = nil }
+                } else if character == "\"" || character == "'" {
+                    quote = character
+                } else if character == ">" {
+                    inTag = false
+                    output.append(" ")
+                }
+            } else if character == "<" {
+                inTag = true
+            } else {
+                output.append(character)
             }
-            if items.count > 1 { description += " · \(items.count) items" }
-            return (description, .image)
         }
-        if items.contains(where: { $0.pdfData != nil }) { return ("PDF document", .document) }
-        let types = items.flatMap(\.representations).map { $0.type.lowercased() }
-        let isCode = types.contains { $0.contains("xcode") || UTType($0)?.conforms(to: .sourceCode) == true }
-        let isRich = items.contains { $0.data(for: .rtf) != nil || $0.data(for: .rtfd) != nil || $0.data(for: .html) != nil }
-        let text = items.compactMap(\.text).joined(separator: "\n")
-        if !text.isEmpty {
-            return (String(text.prefix(ClipboardMonitor.maximumTextBytes)), isCode ? .code : isRich ? .richText : ContentClassifier().classify(text))
+        // Decode numeric entities without executing markup or resolving URLs.
+        if let expression = try? NSRegularExpression(pattern: "&#(x[0-9a-fA-F]+|[0-9]+);") {
+            for match in expression.matches(in: output, range: NSRange(output.startIndex..., in: output)).reversed() {
+                guard let valueRange = Range(match.range(at: 1), in: output),
+                      let fullRange = Range(match.range, in: output) else { continue }
+                let value = String(output[valueRange])
+                let number = value.hasPrefix("x") ? UInt32(value.dropFirst(), radix: 16) : UInt32(value)
+                if let number, let scalar = UnicodeScalar(number) { output.replaceSubrange(fullRange, with: String(scalar)) }
+            }
         }
-        return (isCode ? "Xcode clipping" : "Application clipping", isCode ? .code : .data)
+        for (entity, value) in [("&nbsp;", " "), ("&quot;", "\""), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")] {
+            output = output.replacingOccurrences(of: entity, with: value)
+        }
+        return output.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    static func describe(_ items: [ClipboardPayloadItem]) -> (String, ClipboardSnapshot.Kind) {
+        let format = ClippingFormat.recognize(items)
+        return (ClippingPresentation.summary(of: items, format: format), format.kind)
+    }
+
 }
 
 /// Security-scoped access lasts for the explicit copy/share/reveal operation only.

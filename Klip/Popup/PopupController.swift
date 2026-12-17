@@ -78,8 +78,9 @@ final class PopupController: CopyPopupPresenting {
 
     func setPreview(_ snapshot: ClipboardSnapshot?) {
         previewSnapshot = snapshot
-        state.previewText = snapshot.map { String($0.content.prefix(500)) } ?? "Preview hidden"
-        state.previewSymbol = snapshot?.kind.symbol ?? "lock"
+        let presentation = snapshot?.presentation
+        state.previewText = presentation.map { String($0.previewText.prefix(500)) } ?? "Preview hidden"
+        state.previewSymbol = presentation?.symbol ?? "lock"
         state.previewIsImage = snapshot.map { ClipboardMedia.isImageContent($0) } ?? false
         state.previewImage = nil
     }
@@ -138,7 +139,7 @@ final class PopupController: CopyPopupPresenting {
     }
 
     private func preparePreview(on display: PopupDisplay, animated: Bool) {
-        if let snapshot = previewSnapshot, snapshot.kind == .image || snapshot.kind == .document || snapshot.kind == .files {
+        if let snapshot = previewSnapshot, snapshot.presentation.hasMediaPreview {
             state.previewImage = ClipboardMedia.image(for: snapshot, maximumPixels: 400)
         }
         previewSnapshot = nil

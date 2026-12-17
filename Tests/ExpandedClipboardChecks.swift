@@ -33,14 +33,14 @@ struct ExpandedClipboardChecks {
             return item
         }
         func bytes(_ text: String) -> Data { Data(text.utf8) }
-        func roundTrip(_ snapshot: ClipboardSnapshot) {
+        func roundTrip(_ snapshot: ClipboardSnapshot, dropsImageTextFallbacks: Bool = false) {
             assert(writer.write(snapshot), writer.lastError ?? "write failed")
             let restored = board.pasteboardItems!
             assert(restored.count == snapshot.items.count)
             for (original, output) in zip(snapshot.items, restored) {
                 for representation in original.representations {
                     if representation.type == "NSFilenamesPboardType" { continue }
-                    if snapshot.kind == .image && original.imageData != nil && ClipboardWriter.isImageTextFallback(representation) {
+                    if dropsImageTextFallbacks && ClipboardRestorationPolicy.isImageTextFallback(representation) {
                         assert(output.data(forType: NSPasteboard.PasteboardType(representation.type)) == nil,
                                "Image pastes must not offer browser text or HTML instead of the image")
                         continue
@@ -62,6 +62,18 @@ struct ExpandedClipboardChecks {
         let opaque = Data([0, 1, 2, 0xff, 0x80, 0, 0x42])
         let code = capture([native([(.string, bytes(original)), (.rtf, rtf), (xcodeType, opaque)])])
         assert(code.kind == .code && code.content == original && Set(code.items[0].representations.map(\.type)).isSuperset(of: [NSPasteboard.PasteboardType.string.rawValue, NSPasteboard.PasteboardType.rtf.rawValue, xcodeType.rawValue]))
+        let codeRow = HistoryItem(snapshot: code)
+        assert(codeRow.presentation.sourceApplication?.name == "Xcode" && codeRow.hasMedia && codeRow.searchText.contains("Xcode clipping"))
+        assert(codeRow.content == original && codeRow.title == original,
+               "An Xcode row must retain readable code instead of replacing it with an app label")
+        let plainCode = HistoryItem(snapshot: ClipboardSnapshot(content: "let xcode = true", kind: .code,
+            changeCount: 0, capturedAt: Date(), sourceApplicationID: nil))
+        assert(plainCode.presentation.sourceApplication == nil && !plainCode.hasMedia,
+               "Ordinary code must not be mislabeled as an Xcode native clipping")
+        let nativeXcodeOnly = capture([native([(xcodeType, opaque)])])
+        assert(nativeXcodeOnly.kind == .code && nativeXcodeOnly.content == "Xcode clipping")
+        assert(HistoryItem(snapshot: nativeXcodeOnly).presentation.sourceApplication?.name == "Xcode")
+        roundTrip(nativeXcodeOnly)
         roundTrip(code)
         let destinationText = (board.readObjects(forClasses: [NSAttributedString.self], options: nil) as? [NSAttributedString])?.first
         assert(destinationText?.string == original)
@@ -73,6 +85,26 @@ struct ExpandedClipboardChecks {
         let html = capture([native([(.html, htmlData)])])
         assert(html.kind == .richText && html.content.contains("Hello"))
         roundTrip(html)
+        let figmaHTML = bytes("""
+        <meta charset="utf-8"><span data-metadata="<!--(figmeta)eyJ0ZXN0Ijp0cnVlfQ==(/figmeta)-->"></span>
+        <span data-buffer="<!--(figma)ZmlnLXRlc3Q=(/figma)-->"></span>
+        """)
+        let figma = capture([native([(.html, figmaHTML), (.string, bytes("\"> \">"))])])
+        assert(figma.kind == .data && figma.content == "Figma selection")
+        assert(HistoryItem(snapshot: figma).hasMedia && HistoryItem(snapshot: figma).searchText.contains("Figma"))
+        roundTrip(figma)
+        assert(board.data(forType: .html) == figmaHTML, "Figma design HTML must survive byte for byte")
+        assert(ClipboardPayloadSummary.plainText(fromHTML: String(decoding: figmaHTML, as: UTF8.self)).isEmpty,
+               "Metadata comments inside attributes must not become quote/angle-bracket previews")
+        let quotedHTML = capture([native([(.html, bytes("<div title='a > b'>Hello &quot;world&quot; &#x1F44B;</div><script>hidden()</script><style>.hidden{}</style>"))])])
+        assert(quotedHTML.content == "Hello \"world\" 👋")
+        assert(capture([native([(.string, bytes("(figmeta) example (/figmeta)"))])]).kind == .text)
+        assert(capture([native([(.html, bytes("<a href='https://figma.com'>Design notes</a>"))])]).content == "Design notes")
+        let nativeFigma = capture([native([(NSPasteboard.PasteboardType("com.figma.clipboard"), opaque)])])
+        assert(nativeFigma.content == "Figma selection" && nativeFigma.kind == .data)
+        roundTrip(nativeFigma)
+        print("PASS: Figma selection labels, safe HTML previews, quoted attributes, entities, and native-format preservation")
+
         let rtfd = styled.rtfd(from: NSRange(location: 0, length: styled.length), documentAttributes: [:])!
         let richPackage = capture([native([(.rtfd, rtfd)])])
         assert(richPackage.kind == .richText && richPackage.content == original)
@@ -107,13 +139,25 @@ struct ExpandedClipboardChecks {
         assert((board.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage])?.first != nil)
         let browserImage = capture([native([(.png, png), (.html, bytes("<img src='https://example.invalid/picture.png' alt='image label'>")),
             (.string, bytes("image label")), (.URL, bytes("https://example.invalid/picture.png"))])])
-        roundTrip(browserImage)
+        roundTrip(browserImage, dropsImageTextFallbacks: true)
         assert(board.data(forType: .png) == png && board.data(forType: .tiff) != nil)
         assert(board.string(forType: .string) == nil && board.data(forType: .html) == nil && board.data(forType: .URL) == nil)
         let restoredBrowserImage = (board.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage])!.first!
         let nativeBitmap = NSBitmapImageRep(data: restoredBrowserImage.tiffRepresentation!)!
         assert(nativeBitmap.pixelsWide == 64 && nativeBitmap.pixelsHigh == 32,
                "Image copy-back must retain original resolution, not the thumbnail")
+        let figmaWithImage = capture([native([(.html, figmaHTML), (.png, png), (.string, bytes("\"> \">"))])])
+        assert(figmaWithImage.kind == .data && figmaWithImage.content == "Figma selection")
+        assert(ClipboardMedia.isImageContent(figmaWithImage))
+        assert(ClipboardMedia.image(for: figmaWithImage, maximumPixels: 160) != nil)
+        roundTrip(figmaWithImage)
+        assert(board.data(forType: .html) == figmaHTML && board.data(forType: .png) == png,
+               "A Figma preview image must not cause structured HTML to be discarded")
+        let previouslyClassifiedImage = ClipboardSnapshot(content: "Image", kind: .image, changeCount: 0,
+            capturedAt: Date(), sourceApplicationID: nil, items: figmaWithImage.items)
+        roundTrip(previouslyClassifiedImage)
+        assert(board.data(forType: .html) == figmaHTML)
+
         let svg = capture([native([(NSPasteboard.PasteboardType("public.svg-image"),
             bytes("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>"))])])
         assert(svg.kind == .image)
@@ -250,19 +294,32 @@ struct ExpandedClipboardChecks {
         print("PASS: native multi-file/folder copies, Xcode project references, bookmarks, moved/missing files, and legacy file lists")
 
         let archive = JSONHistoryPersistence(fileURL: directory.appendingPathComponent("saved/History.json"))
-        let saved = [browserImage, portraitImage, finderImage, image, legacyFiles, code, rich, html, richPackage, pdf, generic, multiple, binaryGroups].map { HistoryItem(snapshot: $0) }
+        let saved = [browserImage, portraitImage, finderImage, image, legacyFiles, code, rich, html, richPackage, pdf, generic, multiple, binaryGroups, figma, figmaWithImage, nativeFigma, nativeXcodeOnly].map { HistoryItem(snapshot: $0) }
         try archive.save(saved)
         let loaded = try archive.load()
         assert(loaded.map(\.id) == saved.map(\.id))
         for (before, after) in zip(saved, loaded) {
             assert(before.snapshot.items == after.snapshot.items && before.kind == after.kind && before.content == after.content)
-            roundTrip(after.snapshot)
+            roundTrip(after.snapshot, dropsImageTextFallbacks: after.id == saved[0].id)
+            if before.presentation.sourceApplication?.name == "Xcode" {
+                assert(after.presentation.sourceApplication?.name == "Xcode" && after.hasMedia && after.searchText.contains("Xcode clipping"))
+            }
             if after.id == saved[0].id {
                 assert(board.data(forType: .png) == png && board.data(forType: .tiff) != nil)
                 assert(board.string(forType: .string) == nil && board.data(forType: .html) == nil,
                        "Persisted browser images must paste as images after relaunch")
             }
         }
+        let oldFigmaArchive = JSONHistoryPersistence(fileURL: directory.appendingPathComponent("old-figma.json"))
+        let oldFigma = ClipboardSnapshot(content: "\"> \">", kind: .richText, changeCount: 0,
+            capturedAt: Date(), sourceApplicationID: nil, items: figma.items)
+        try oldFigmaArchive.save([HistoryItem(snapshot: oldFigma), HistoryItem(snapshot: previouslyClassifiedImage)])
+        let reclassified = try oldFigmaArchive.load()
+        assert(reclassified.allSatisfy { $0.content == "Figma selection" && $0.kind == .data })
+        assert(reclassified[0].snapshot.items == figma.items && reclassified[1].snapshot.items == figmaWithImage.items)
+        reclassified.forEach { roundTrip($0.snapshot) }
+        print("PASS: existing saved Figma entries gain readable labels and preserve editable formats after reload")
+
         let migrationURL = directory.appendingPathComponent("version-one.json")
         let oldID = UUID()
         let oldArchive: [String: Any] = ["version": 1, "items": [["id": oldID.uuidString, "content": "old saved text",

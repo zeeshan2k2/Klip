@@ -3,19 +3,19 @@ import Foundation
 struct HistoryItem: Identifiable, Equatable {
     let id: UUID
     let snapshot: ClipboardSnapshot
+    let presentation: ClippingPresentation
 
     init(id: UUID = UUID(), snapshot: ClipboardSnapshot) {
         self.id = id
         self.snapshot = snapshot
+        self.presentation = snapshot.presentation
     }
 
     var content: String { snapshot.content }
-    var kind: ClipboardSnapshot.Kind { snapshot.kind }
-    var title: String { String(content.prefix(600)) }
-    var searchText: String {
-        content + " " + snapshot.fileReferences.compactMap { URL(string: $0.originalURL)?.path }.joined(separator: " ")
-    }
-    var hasMedia: Bool { kind == .image || kind == .document || kind == .files }
+    var kind: ClipboardSnapshot.Kind { presentation.kind }
+    var title: String { presentation.title }
+    var searchText: String { presentation.searchText }
+    var hasMedia: Bool { presentation.showsThumbnail }
 
     /// Xcode previews only. The running app always starts with an empty store.
     static let examples: [HistoryItem] = [

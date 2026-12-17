@@ -18,22 +18,19 @@ final class ClipboardWriter {
             lastError = "This older clipping has no saved original data. Copy the original again; its preview label cannot be pasted as content."
             return false
         }
-        if snapshot.kind == .image && !snapshot.items.contains(where: { $0.imageData != nil }) {
-            lastError = "This clipping has no saved image data. Copy the original image again."
-            return false
-        }
         let access = ClipboardFileAccess(references: snapshot.fileReferences)
         defer { access.stop() }
         guard !access.missingFiles else {
             lastError = "A referenced file is missing or unavailable. The current clipboard was left unchanged."
             return false
         }
+        let restoration = ClipboardRestorationPolicy.resolve(for: snapshot.items)
         var items: [NSPasteboardItem] = []
         var fileIndex = 0
-        for payload in snapshot.items {
+        for (payload, policy) in zip(snapshot.items, restoration) {
             let item = NSPasteboardItem()
             let representations: [ClipboardRepresentation]
-            if snapshot.kind == .image && payload.files.isEmpty && payload.imageData != nil {
+            if policy == .image {
                 guard let image = Self.imageRepresentations(payload) else {
                     lastError = "The saved image data is unavailable or unreadable. Copy the original image again."
                     return false
@@ -88,15 +85,6 @@ final class ClipboardWriter {
         return succeeded
     }
 
-    static func isImageTextFallback(_ representation: ClipboardRepresentation) -> Bool {
-        let type = UTType(representation.type)
-        if type?.conforms(to: .image) == true { return false }
-        return type?.conforms(to: .text) == true || type?.conforms(to: .url) == true
-            || [NSPasteboard.PasteboardType.string.rawValue, NSPasteboard.PasteboardType.html.rawValue,
-                NSPasteboard.PasteboardType.rtf.rawValue, NSPasteboard.PasteboardType.rtfd.rawValue,
-                NSPasteboard.PasteboardType.URL.rawValue, "Apple Web Archive pasteboard type", "com.apple.webarchive"].contains(representation.type)
-    }
-
     private static func imageRepresentations(_ payload: ClipboardPayloadItem) -> [ClipboardRepresentation]? {
         let images = payload.representations.filter { UTType($0.type)?.conforms(to: .image) == true }
         guard let original = images.first else { return nil }
@@ -109,7 +97,7 @@ final class ClipboardWriter {
         // Keep every original image byte. HTML/URL/text accompanying browser image
         // copies can otherwise win format negotiation and paste a label or link.
         var output = images + payload.representations.filter {
-            UTType($0.type)?.conforms(to: .image) != true && !isImageTextFallback($0)
+            UTType($0.type)?.conforms(to: .image) != true && !ClipboardRestorationPolicy.isImageTextFallback($0)
         }
         // PNG-only browser copies need TIFF for native image consumers. Bound the
         // conversion by pixel count independently of compressed input size.

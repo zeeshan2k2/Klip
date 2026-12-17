@@ -6,10 +6,19 @@ import UniformTypeIdentifiers
 @MainActor
 enum ClipboardMedia {
     static func isImageContent(_ snapshot: ClipboardSnapshot) -> Bool {
-        if snapshot.kind == .image || snapshot.kind == .document { return true }
-        guard snapshot.kind == .files, let file = snapshot.fileReferences.first,
+        let presentation = snapshot.presentation
+        if presentation.thumbnail == .media { return true }
+        guard presentation.preview == .files, let file = snapshot.fileReferences.first,
               let url = file.resolve() else { return false }
         return UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+    }
+
+    static func rowThumbnail(for snapshot: ClipboardSnapshot, maximumPixels: Int) -> NSImage? {
+        switch snapshot.presentation.thumbnail {
+        case .none: return nil
+        case .application: return applicationIcon(for: snapshot)
+        case .media, .file: return image(for: snapshot, maximumPixels: maximumPixels) ?? applicationIcon(for: snapshot)
+        }
     }
 
     private static func thumbnail(from source: CGImageSource, maximumPixels: Int) -> NSImage? {
@@ -23,7 +32,7 @@ enum ClipboardMedia {
     }
 
     static func image(for snapshot: ClipboardSnapshot, maximumPixels: Int) -> NSImage? {
-        if snapshot.kind == .files, let file = snapshot.fileReferences.first {
+        if snapshot.presentation.preview == .files, let file = snapshot.fileReferences.first {
             if isImageContent(snapshot), let url = file.resolve() {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -56,6 +65,12 @@ enum ClipboardMedia {
             if let image = context.makeImage() { return NSImage(cgImage: image, size: .zero) }
         }
         return nil
+    }
+
+    static func applicationIcon(for snapshot: ClipboardSnapshot) -> NSImage? {
+        guard let identifier = snapshot.presentation.sourceApplication?.bundleIdentifier,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
     }
 
     static func fileIcon(for file: ClipboardFileReference) -> NSImage? {
@@ -95,7 +110,9 @@ struct HistoryThumbnail: View {
         }
         .frame(width: 40, height: 44, alignment: .leading)
         .accessibilityHidden(true)
-        .task(id: item.id) { image = ClipboardMedia.image(for: item.snapshot, maximumPixels: 160) }
+        .task(id: item.id) {
+            image = ClipboardMedia.rowThumbnail(for: item.snapshot, maximumPixels: 160)
+        }
     }
 }
 
@@ -105,7 +122,7 @@ struct HistoryItemPreview: View {
     @State private var fileMessage: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if item.kind == .files {
+            if item.presentation.preview == .files {
                 if ClipboardMedia.isImageContent(item.snapshot), let image {
                     Image(nsImage: image).resizable().renderingMode(.original).scaledToFit().frame(maxHeight: 320)
                 }
@@ -127,16 +144,21 @@ struct HistoryItemPreview: View {
                     else { NSWorkspace.shared.activateFileViewerSelecting(access.urls); fileMessage = nil }
                 }
                 if let fileMessage { Text(fileMessage).font(.callout).foregroundStyle(.secondary) }
-            } else if item.kind == .image || item.kind == .document {
+            } else if item.presentation.preview == .image || item.presentation.preview == .document {
                 if let image { Image(nsImage: image).resizable().renderingMode(.original).interpolation(.high).scaledToFit().frame(maxHeight: 320) }
                 else { Text("Preview unavailable. The original clipboard formats are still saved.").foregroundStyle(.secondary) }
                 Text(item.title).font(.caption).foregroundStyle(.secondary)
-            } else if item.kind == .data {
-                Text("This app-specific clipping has no visual preview. Use Copy to paste its saved data into a compatible app.")
-                    .font(.callout).foregroundStyle(.secondary)
+            } else if item.presentation.preview == .application {
+                if let image {
+                    Image(nsImage: image).resizable().renderingMode(.original).scaledToFit().frame(maxHeight: 320)
+                }
+                Text(item.title).font(.headline)
+                if let message = item.presentation.inspectorMessage {
+                    Text(message).font(.callout).foregroundStyle(.secondary)
+                }
             } else {
-                Text(item.content)
-                    .font(item.kind == .code ? .system(size: 12, design: .monospaced) : .system(size: 13))
+                Text(item.presentation.previewText)
+                    .font(item.presentation.usesMonospacedText ? .system(size: 12, design: .monospaced) : .system(size: 13))
                     .textSelection(.enabled)
             }
             if !item.snapshot.unavailableTypes.isEmpty {

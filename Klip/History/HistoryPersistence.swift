@@ -58,7 +58,9 @@ final class JSONHistoryPersistence: HistoryPersisting {
                           && item.files.count <= ClipboardMonitor.maximumItems
                           && item.files.allSatisfy { URL(string: $0.originalURL)?.isFileURL == true }
                   }) else { throw InvalidArchive.invalid }
-            let content = payload.isEmpty ? record.content ?? "" : ClipboardPayloadSummary.describe(payload).0
+            let summary = payload.isEmpty ? (record.content ?? "", record.kind) : ClipboardPayloadSummary.describe(payload)
+            let content = summary.0
+            // Presentation is derived from native formats; archived metadata stays compatible.
             let snapshot = ClipboardSnapshot(content: content, kind: record.kind,
                 changeCount: 0, capturedAt: record.capturedAt, sourceApplicationID: nil,
                 items: payload, unavailableTypes: unavailable)
@@ -78,7 +80,7 @@ final class JSONHistoryPersistence: HistoryPersisting {
             Record(id: item.id, content: item.snapshot.items.isEmpty ? item.content : nil,
                    payload: item.snapshot.items.isEmpty ? nil : item.snapshot.items,
                    unavailableTypes: item.snapshot.unavailableTypes.isEmpty ? nil : item.snapshot.unavailableTypes,
-                   kind: item.kind, capturedAt: item.snapshot.capturedAt)
+                   kind: item.snapshot.kind, capturedAt: item.snapshot.capturedAt)
         }
         let data = try encoder.encode(Archive(items: records))
         guard data.count <= Self.maximumFileBytes else { throw InvalidArchive.invalid }

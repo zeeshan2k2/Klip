@@ -37,6 +37,7 @@ struct ClipboardSnapshot: Equatable {
         content.utf8.count + items.reduce(0) { $0 + $1.byteCount }
             + unavailableTypes.reduce(0) { $0 + $1.utf8.count }
     }
+    var presentation: ClippingPresentation { ClippingPresentation(snapshot: self) }
     var fileReferences: [ClipboardFileReference] { items.flatMap(\.files) }
     func hasSamePayload(as other: ClipboardSnapshot) -> Bool {
         if items.isEmpty && other.items.isEmpty { return content == other.content && kind == other.kind }

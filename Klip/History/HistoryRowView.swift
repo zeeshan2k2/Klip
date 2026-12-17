@@ -50,11 +50,20 @@ struct HistoryRowView: View {
     private var content: some View {
         HStack(spacing: 10) {
             if item.hasMedia && !hidePreview { HistoryThumbnail(item: item) }
-            Text(hidePreview ? "\(item.kind.rawValue) item" : item.title)
-                .font(.system(size: 15, weight: .medium))
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hidePreview ? "\(item.kind.rawValue) item" : item.title)
+                    .font(item.presentation.usesMonospacedText && !hidePreview
+                          ? .system(size: 13, weight: .medium, design: .monospaced)
+                          : .system(size: 15, weight: .medium))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let subtitle = item.presentation.subtitle, !hidePreview {
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Color.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.leading, 11)
         .frame(maxHeight: .infinity)
