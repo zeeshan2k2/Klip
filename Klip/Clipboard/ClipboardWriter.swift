@@ -153,13 +153,8 @@ final class ClipboardPaster {
          },
          clipboardUnchanged: @escaping (Int) -> Bool = { NSPasteboard.general.changeCount == $0 },
          postPaste: @escaping () -> Bool = {
-             guard let source = CGEventSource(stateID: .privateState),
-                   let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
-                   let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return false }
-             down.flags = .maskCommand
-             up.flags = .maskCommand
-             down.post(tap: .cgSessionEventTap)
-             up.post(tap: .cgSessionEventTap)
+             guard let events = ClipboardPaster.makePasteEvents() else { return false }
+             for event in events { event.post(tap: .cgSessionEventTap) }
              return true
          }) {
         self.permission = permission
@@ -167,6 +162,24 @@ final class ClipboardPaster {
         self.modifiersReleased = modifiersReleased
         self.clipboardUnchanged = clipboardUnchanged
         self.postPaste = postPaste
+    }
+
+    /// Build the entire shortcut before posting so allocation failure cannot
+    /// leave Command held. Simulator needs the modifier transitions as well as
+    /// the flags on V; flags alone can be forwarded as a literal character.
+    nonisolated static func makePasteEvents() -> [CGEvent]? {
+        guard let source = CGEventSource(stateID: .privateState),
+              let commandDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true),
+              let vDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
+              let vUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false),
+              let commandUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false) else { return nil }
+        commandDown.type = .flagsChanged
+        commandDown.flags = .maskCommand
+        vDown.flags = .maskCommand
+        vUp.flags = .maskCommand
+        commandUp.type = .flagsChanged
+        commandUp.flags = []
+        return [commandDown, vDown, vUp, commandUp]
     }
 
     func captureDestination() {

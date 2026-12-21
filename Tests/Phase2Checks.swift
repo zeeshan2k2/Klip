@@ -329,6 +329,15 @@ struct Phase2Checks {
         assert(reads == before)
         print("PASS: scheduled monitoring and stopping the timer")
 
+        // Inspect real generated events without sending input to any app.
+        let pasteEvents = ClipboardPaster.makePasteEvents()!
+        assert(pasteEvents.map(\.type) == [.flagsChanged, .keyDown, .keyUp, .flagsChanged])
+        assert(pasteEvents.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [55, 9, 9, 55])
+        assert(pasteEvents.prefix(3).allSatisfy { $0.flags.contains(.maskCommand) },
+               "Command must be pressed before V and held through V release")
+        assert(pasteEvents.last!.flags.isEmpty, "Always release Command after Paste")
+        print("PASS: complete Command-V shortcut with modifier press and release")
+
         // Exercise automatic paste without requesting system access or posting keyboard events.
         var trusted = false
         var prompts = 0

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zeeshan2k2/Klip/releases/download/v1.0.3/Klip-1.0.3-development.dmg"><strong>Download 1.0.3 preview</strong></a><br>
+  <a href="https://github.com/zeeshan2k2/Klip/releases/download/v1.0.4/Klip-1.0.4-development.dmg"><strong>Download 1.0.4 preview</strong></a><br>
   macOS 15.4+ · Apple Silicon &amp; Intel<br>
   Testing release · Not notarized
 </p>
@@ -52,7 +52,7 @@ Built with SwiftUI and AppKit. Requires **macOS 15.4 or later**.
 
 ### Download
 
-**[Download Klip 1.0.3 preview](https://github.com/zeeshan2k2/Klip/releases/download/v1.0.3/Klip-1.0.3-development.dmg)** — universal app for Apple Silicon and Intel Macs running macOS 15.4 or later.
+**[Download Klip 1.0.4 preview](https://github.com/zeeshan2k2/Klip/releases/download/v1.0.4/Klip-1.0.4-development.dmg)** — universal app for Apple Silicon and Intel Macs running macOS 15.4 or later.
 
 1. Open the DMG and drag **Klip** into **Applications**.
 2. Launch Klip from Applications.
@@ -62,9 +62,9 @@ To update, quit Klip, drag the new app into Applications, and choose **Replace**
 
 The current preview is signed with an Apple Development certificate and **is not notarized by Apple**. It is intended for testing. If macOS blocks it, follow [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445). Only proceed if you trust the download.
 
-If you installed **1.0.2**, replace the copy in **Applications** with **1.0.3**. The older release used ad-hoc signing, which can prevent macOS from matching saved paste permissions after an update. You may need to authorize the new copy once. If Klip is missing from the permission list, use **+** to select `/Applications/Klip.app`.
+If you installed **1.0.2**, replace the copy in **Applications** with **1.0.4**. The older release used ad-hoc signing, which can prevent macOS from matching saved paste permissions after an update. You may need to authorize the new copy once. If Klip is missing from the permission list, use **+** to select `/Applications/Klip.app`.
 
-[1.0.3 release notes and checksum](https://github.com/zeeshan2k2/Klip/releases/tag/v1.0.3). Older downloads remain available in the release archive.
+[1.0.4 release notes and checksum](https://github.com/zeeshan2k2/Klip/releases/tag/v1.0.4). Older downloads remain available in the release archive.
 
 ### Build from source
 
